@@ -70,6 +70,7 @@ directions = {
 }
 
 laser_colors = {"A": "#FF4855", "B": "#59CCFF"}
+burst_color = "#FF9500"
 
 screen_edges = {
     "UP":    (center_x, 0),
@@ -81,6 +82,7 @@ screen_edges = {
 beam_widths = {
     laser_colors["A"]: 9,
     laser_colors["B"]: 13,
+    burst_color: 9
 }
 
 beam_edge_colors = {
@@ -88,11 +90,11 @@ beam_edge_colors = {
     laser_colors["B"]: "#207AAE",
 }
 
-def beam_segment(direction):
+def beam_segment(direction, start_distance=muzzle_distance):
     dx, dy = directions[direction]
     start = (
-        center_x + dx * muzzle_distance,
-        center_y + dy * muzzle_distance,
+        center_x + dx * start_distance,
+        center_y + dy * start_distance,
     )
     return start, screen_edges[direction]
 
@@ -102,7 +104,10 @@ beam_masks = {}
 for direction in directions:
     for color, width in beam_widths.items():
         mask = Image.new("L", my_image.size)
-        ImageDraw.Draw(mask).line(beam_segment(direction), fill=255, width=width)
+        start_distance = 0 if color == burst_color else muzzle_distance
+        ImageDraw.Draw(mask).line(
+            beam_segment(direction, start_distance), fill=255, width=width
+        )
         beam_masks[direction, color] = mask
 
 
@@ -151,6 +156,10 @@ while True:
 
         enemies = []
         health = max_health # 체력 개수
+        score = 0 # 점수 초기화
+        burst_ends_at = 0
+        barrier_active = False
+        next_barrier_score = 150
         game_started_at = time.monotonic()
         next_spawn_at = game_started_at + 1.2
 
@@ -194,6 +203,9 @@ while True:
         if enemy.distance > ship_radius + enemy.radius
     ]
     damage = enemy_count_before_contact - len(enemies)
+    if barrier_active and damage > 0:
+        barrier_active = False
+        damage -= 1
     health = max(0, health - damage)
 
     if health == 0:
@@ -212,8 +224,13 @@ while True:
             )
         
         game_over_draw.text(
-            (center_x, center_y + 25), "PRESS A TO RETRY", fill="white", font_size=15, anchor="mm"
-            )
+            (center_x, center_y + 20), f"SCORE {score}",
+            fill="white", font_size=20, anchor="mm",
+        )
+        game_over_draw.text(
+            (center_x, center_y + 55), "PRESS A TO RETRY",
+            fill="white", font_size=15, anchor="mm",
+        )
 
         joystick.disp.image(game_over_image)
         new_round = True
@@ -250,28 +267,50 @@ while True:
             aim = direction
             break
 
-    for button_name, color in laser_colors.items():
+    for button_name, shot_color in laser_colors.items():
         if (
             button_name in pressed
             and button_name not in previous
             and now >= next_shot_at
         ):
-            laser = (aim, color)
+            laser = (aim, shot_color)
             laser_ends_at = now + 0.15
 
-            enemy_count_before = len(enemies)
-            enemies = [
-                enemy for enemy in enemies
-                if not (
-                    enemy.enemy_type == button_name
-                    and laser_hits(enemy, aim, color)
-                )
-            ]
+            hit_positions = []
+            survivors = []
 
-            if len(enemies) == enemy_count_before:
+            for enemy in enemies:
+                if enemy.enemy_type == button_name and laser_hits(enemy, aim, shot_color):
+                    hit_positions.append((round(enemy.x), round(enemy.y)))
+                else:
+                    survivors.append(enemy)
+
+            enemies = survivors
+            score += len(hit_positions) * 10
+
+            if not hit_positions:
                 next_shot_at = now + 1
 
             break
+
+    if score >= 450 and burst_ends_at == 0:
+        burst_ends_at = now + 2.0
+
+    burst_active = now < burst_ends_at
+    if burst_active:
+        count_before_burst = len(enemies)
+        enemies = [
+            enemy for enemy in enemies
+            if not any(
+                laser_hits(enemy, direction, burst_color)
+                for direction in directions
+            )
+        ]
+        score += (count_before_burst - len(enemies)) * 10
+
+    if score >= next_barrier_score:
+        barrier_active = True
+        next_barrier_score = (score // 150 + 1) * 150
 
     if laser is not None and now >= laser_ends_at:
         laser = None
@@ -286,11 +325,26 @@ while True:
     )
 
     cooldown_active = now < next_shot_at
-    screen_state = (aim, laser, enemy_state, cooldown_active, health)
+    screen_state = (aim, laser, enemy_state, cooldown_active, health, score, burst_active, barrier_active)
 
     if screen_state != last_drawn_state:
         frame = my_image.copy()
         draw = ImageDraw.Draw(frame)
+
+        if burst_active:
+            width = beam_widths[burst_color]
+            for direction in directions:
+                beam = beam_segment(direction, 0)
+                draw.line(beam, fill="#A83B08", width=width)
+                draw.line(beam, fill=burst_color, width=width - 4)
+                draw.line(beam, fill="#FFF4DA", width=3)
+
+        if barrier_active:
+            r = ship_radius + 6
+            draw.ellipse(
+                (center_x - r, center_y - r, center_x + r, center_y + r),
+                outline="#59CCFF", width=2,
+            )
 
         turret = turrets[cooldown_active][aim]
         frame.paste(
@@ -307,6 +361,11 @@ while True:
             draw.line(beam, fill=beam_edge_colors[laser_color], width=width)
             draw.line(beam, fill=laser_color, width=width - 4)
             draw.line(beam, fill="#F7FAFF", width=3)
+            for x, y in hit_positions:
+                draw.ellipse(
+                    (x - 6, y - 6, x + 6, y + 6),
+                    fill="white", outline=laser_color, width=2,
+                )
 
         for enemy_type, is_spiral, enemy_box in enemy_state:
             sprites = spiral_sprites if is_spiral else enemy_sprites
@@ -314,6 +373,10 @@ while True:
             frame.paste(sprite, enemy_box[:2], sprite)
 
         draw.text((8, 8), "HP", fill="white")
+        draw.text(
+            (joystick.width - 8, 8), f"SCORE {score}",
+            fill="white", font_size=14, anchor="rt",
+        )
 
         for index in range(max_health):
             x = 28 + index * 16
