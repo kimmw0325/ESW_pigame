@@ -163,7 +163,7 @@ while True:
 
     game_elapsed = now - game_started_at
     enemy_speed = min(55, 25 + game_elapsed)
-    spiral_speed = min(15, 14 + 0.10 * game_elapsed)
+    spiral_speed = min(11, 9 + 0.10 * game_elapsed) # 나선형 - 포탑 쪽으로 좁혀오는 속도
 
     for enemy in enemies:
         if enemy.spiral_angle is None:
@@ -171,7 +171,7 @@ while True:
             dx, dy = directions[enemy.direction]
         else:
             speed = spiral_speed
-            enemy.spiral_angle += 1.6 * elapsed
+            enemy.spiral_angle += 1.2 * elapsed # 나선형 - 포탑 주위를 회전하는 속도
             dx = cos(enemy.spiral_angle)
             dy = sin(enemy.spiral_angle)
 
