@@ -120,11 +120,20 @@ def laser_hits(enemy, direction, color):
 
 start_image = Image.new("RGB", my_image.size)
 start_draw = ImageDraw.Draw(start_image)
+
 start_draw.text(
-    (center_x, center_y - 15), "SPACE PEWPEW", fill="white", anchor="mm"
+    (center_x + 2, center_y - 12), "SPACE PEWPEW",
+    font_size=27, fill="#08718D",
+    stroke_width=2, stroke_fill="#08718D", anchor="mm",
 )
 start_draw.text(
-    (center_x, center_y + 15), "PRESS A TO START", fill="white", anchor="mm"
+    (center_x, center_y - 15), "SPACE PEWPEW",
+    font_size=27, fill="#E8FCFF",
+    stroke_width=1, stroke_fill="#0CBFD7", anchor="mm",
+)
+
+start_draw.text(
+    (center_x, center_y + 25), "PRESS A TO START", fill="white", font_size=15, anchor="mm"
 )
 joystick.disp.image(start_image)
 
@@ -163,7 +172,7 @@ while True:
 
     game_elapsed = now - game_started_at
     enemy_speed = min(55, 25 + game_elapsed)
-    spiral_speed = min(15, 14 + 0.10 * game_elapsed)
+    spiral_speed = min(11, 9 + 0.10 * game_elapsed) # 나선형 - 포탑 쪽으로 좁혀오는 속도
 
     for enemy in enemies:
         if enemy.spiral_angle is None:
@@ -171,7 +180,7 @@ while True:
             dx, dy = directions[enemy.direction]
         else:
             speed = spiral_speed
-            enemy.spiral_angle += 1.6 * elapsed
+            enemy.spiral_angle += 1.2 * elapsed # 나선형 - 포탑 주위를 회전하는 속도
             dx = cos(enemy.spiral_angle)
             dy = sin(enemy.spiral_angle)
 
@@ -191,8 +200,20 @@ while True:
         game_over_image = Image.new("RGB", my_image.size)
         game_over_draw = ImageDraw.Draw(game_over_image)
 
-        game_over_draw.text((center_x, center_y - 15), "GAME OVER", fill="white", anchor="mm")
-        game_over_draw.text((center_x, center_y + 15), "PRESS A TO RETRY", fill="white", anchor="mm")
+        game_over_draw.text(
+            (center_x + 2, center_y - 12), "GAME OVER", 
+            font_size=27, fill="#650606", 
+            stroke_width=2, stroke_fill="#650606", anchor="mm"
+            )
+        game_over_draw.text(
+            (center_x, center_y - 15), "GAME OVER", 
+            font_size=27, fill="#ED7676E9", 
+            stroke_width=1, stroke_fill="#D70C0C", anchor="mm"
+            )
+        
+        game_over_draw.text(
+            (center_x, center_y + 25), "PRESS A TO RETRY", fill="white", font_size=15, anchor="mm"
+            )
 
         joystick.disp.image(game_over_image)
         new_round = True
