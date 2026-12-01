@@ -293,7 +293,7 @@ while True:
 
             break
 
-    if score >= 0 and burst_ends_at == 0:
+    if score >= 450 and burst_ends_at == 0:
         burst_ends_at = now + 2.0
 
     burst_active = now < burst_ends_at
@@ -332,11 +332,12 @@ while True:
         draw = ImageDraw.Draw(frame)
 
         if burst_active:
+            width = beam_widths[burst_color]
             for direction in directions:
-                draw.line(
-                    beam_segment(direction, 0),
-                    fill=burst_color, width=beam_widths[burst_color],
-                )
+                beam = beam_segment(direction, 0)
+                draw.line(beam, fill="#A83B08", width=width)
+                draw.line(beam, fill=burst_color, width=width - 4)
+                draw.line(beam, fill="#FFF4DA", width=3)
 
         if barrier_active:
             r = ship_radius + 6
