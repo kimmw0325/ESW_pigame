@@ -151,6 +151,7 @@ while True:
 
         enemies = []
         health = max_health # 체력 개수
+        score = 0 # 점수 초기화
         game_started_at = time.monotonic()
         next_spawn_at = game_started_at + 1.2
 
@@ -212,8 +213,13 @@ while True:
             )
         
         game_over_draw.text(
-            (center_x, center_y + 25), "PRESS A TO RETRY", fill="white", font_size=15, anchor="mm"
-            )
+            (center_x, center_y + 20), f"SCORE {score}",
+            fill="white", font_size=20, anchor="mm",
+        )
+        game_over_draw.text(
+            (center_x, center_y + 55), "PRESS A TO RETRY",
+            fill="white", font_size=15, anchor="mm",
+        )
 
         joystick.disp.image(game_over_image)
         new_round = True
@@ -267,6 +273,7 @@ while True:
                     and laser_hits(enemy, aim, color)
                 )
             ]
+            score += (enemy_count_before - len(enemies)) * 10
 
             if len(enemies) == enemy_count_before:
                 next_shot_at = now + 1
@@ -286,7 +293,7 @@ while True:
     )
 
     cooldown_active = now < next_shot_at
-    screen_state = (aim, laser, enemy_state, cooldown_active, health)
+    screen_state = (aim, laser, enemy_state, cooldown_active, health, score)
 
     if screen_state != last_drawn_state:
         frame = my_image.copy()
@@ -314,6 +321,10 @@ while True:
             frame.paste(sprite, enemy_box[:2], sprite)
 
         draw.text((8, 8), "HP", fill="white")
+        draw.text(
+            (joystick.width - 8, 8), f"SCORE {score}",
+            fill="white", font_size=14, anchor="rt",
+        )
 
         for index in range(max_health):
             x = 28 + index * 16
