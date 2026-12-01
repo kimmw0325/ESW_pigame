@@ -256,26 +256,28 @@ while True:
             aim = direction
             break
 
-    for button_name, color in laser_colors.items():
+    for button_name, shot_color in laser_colors.items():
         if (
             button_name in pressed
             and button_name not in previous
             and now >= next_shot_at
         ):
-            laser = (aim, color)
+            laser = (aim, shot_color)
             laser_ends_at = now + 0.15
 
-            enemy_count_before = len(enemies)
-            enemies = [
-                enemy for enemy in enemies
-                if not (
-                    enemy.enemy_type == button_name
-                    and laser_hits(enemy, aim, color)
-                )
-            ]
-            score += (enemy_count_before - len(enemies)) * 10
+            hit_positions = []
+            survivors = []
 
-            if len(enemies) == enemy_count_before:
+            for enemy in enemies:
+                if enemy.enemy_type == button_name and laser_hits(enemy, aim, shot_color):
+                    hit_positions.append((round(enemy.x), round(enemy.y)))
+                else:
+                    survivors.append(enemy)
+
+            enemies = survivors
+            score += len(hit_positions) * 10
+
+            if not hit_positions:
                 next_shot_at = now + 1
 
             break
@@ -314,6 +316,11 @@ while True:
             draw.line(beam, fill=beam_edge_colors[laser_color], width=width)
             draw.line(beam, fill=laser_color, width=width - 4)
             draw.line(beam, fill="#F7FAFF", width=3)
+            for x, y in hit_positions:
+                draw.ellipse(
+                    (x - 6, y - 6, x + 6, y + 6),
+                    fill="white", outline=laser_color, width=2,
+                )
 
         for enemy_type, is_spiral, enemy_box in enemy_state:
             sprites = spiral_sprites if is_spiral else enemy_sprites
