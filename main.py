@@ -70,6 +70,7 @@ directions = {
 }
 
 laser_colors = {"A": "#FF4855", "B": "#59CCFF"}
+burst_color = "#FF9500"
 
 screen_edges = {
     "UP":    (center_x, 0),
@@ -81,6 +82,7 @@ screen_edges = {
 beam_widths = {
     laser_colors["A"]: 9,
     laser_colors["B"]: 13,
+    burst_color: 9
 }
 
 beam_edge_colors = {
@@ -88,11 +90,11 @@ beam_edge_colors = {
     laser_colors["B"]: "#207AAE",
 }
 
-def beam_segment(direction):
+def beam_segment(direction, start_distance=muzzle_distance):
     dx, dy = directions[direction]
     start = (
-        center_x + dx * muzzle_distance,
-        center_y + dy * muzzle_distance,
+        center_x + dx * start_distance,
+        center_y + dy * start_distance,
     )
     return start, screen_edges[direction]
 
@@ -102,7 +104,10 @@ beam_masks = {}
 for direction in directions:
     for color, width in beam_widths.items():
         mask = Image.new("L", my_image.size)
-        ImageDraw.Draw(mask).line(beam_segment(direction), fill=255, width=width)
+        start_distance = 0 if color == burst_color else muzzle_distance
+        ImageDraw.Draw(mask).line(
+            beam_segment(direction, start_distance), fill=255, width=width
+        )
         beam_masks[direction, color] = mask
 
 
@@ -152,6 +157,9 @@ while True:
         enemies = []
         health = max_health # 체력 개수
         score = 0 # 점수 초기화
+        burst_ends_at = 0
+        barrier_active = False
+        next_barrier_score = 150
         game_started_at = time.monotonic()
         next_spawn_at = game_started_at + 1.2
 
@@ -195,6 +203,9 @@ while True:
         if enemy.distance > ship_radius + enemy.radius
     ]
     damage = enemy_count_before_contact - len(enemies)
+    if barrier_active and damage > 0:
+        barrier_active = False
+        damage -= 1
     health = max(0, health - damage)
 
     if health == 0:
@@ -282,6 +293,25 @@ while True:
 
             break
 
+    if score >= 0 and burst_ends_at == 0:
+        burst_ends_at = now + 2.0
+
+    burst_active = now < burst_ends_at
+    if burst_active:
+        count_before_burst = len(enemies)
+        enemies = [
+            enemy for enemy in enemies
+            if not any(
+                laser_hits(enemy, direction, burst_color)
+                for direction in directions
+            )
+        ]
+        score += (count_before_burst - len(enemies)) * 10
+
+    if score >= next_barrier_score:
+        barrier_active = True
+        next_barrier_score = (score // 150 + 1) * 150
+
     if laser is not None and now >= laser_ends_at:
         laser = None
 
@@ -295,11 +325,25 @@ while True:
     )
 
     cooldown_active = now < next_shot_at
-    screen_state = (aim, laser, enemy_state, cooldown_active, health, score)
+    screen_state = (aim, laser, enemy_state, cooldown_active, health, score, burst_active, barrier_active)
 
     if screen_state != last_drawn_state:
         frame = my_image.copy()
         draw = ImageDraw.Draw(frame)
+
+        if burst_active:
+            for direction in directions:
+                draw.line(
+                    beam_segment(direction, 0),
+                    fill=burst_color, width=beam_widths[burst_color],
+                )
+
+        if barrier_active:
+            r = ship_radius + 6
+            draw.ellipse(
+                (center_x - r, center_y - r, center_x + r, center_y + r),
+                outline="#59CCFF", width=2,
+            )
 
         turret = turrets[cooldown_active][aim]
         frame.paste(
